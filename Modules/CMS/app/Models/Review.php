@@ -37,4 +37,13 @@ final class Review extends Model
     {
         return $query->where('is_approved', true);
     }
+
+    /**
+     * Reviews left on a booking of this package. Reviews with no booking
+     * (site-wide business reviews) never match.
+     */
+    public function scopeForPackage(Builder $query, int $packageId): Builder
+    {
+        return $query->whereHas('booking', fn (Builder $booking) => $booking->where('package_id', $packageId));
+    }
 }

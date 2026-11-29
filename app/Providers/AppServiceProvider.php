@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use Illuminate\Database\Eloquent\Factories\Factory;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -23,6 +24,24 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->registerModuleFactoryResolver();
+        $this->forceCanonicalRootUrl();
+    }
+
+    /**
+     * In production every generated URL — canonical, hreflang, og:url,
+     * sitemap, email links — uses APP_URL over https, whatever host or
+     * scheme the request arrived on (www., http://, a spoofed Host header).
+     * Without this, Laravel builds URLs from the incoming request, so the
+     * same page could advertise several "official" addresses to Google.
+     */
+    private function forceCanonicalRootUrl(): void
+    {
+        if (! $this->app->isProduction()) {
+            return;
+        }
+
+        URL::forceRootUrl(rtrim((string) config('app.url'), '/'));
+        URL::forceScheme('https');
     }
 
     /**

@@ -7,6 +7,7 @@ namespace Modules\Package\Http\Controllers\Front;
 use App\Http\Controllers\Controller;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Modules\CMS\Models\Review;
 use Modules\Core\Support\Seo;
 use Modules\Fleet\Models\Vehicle;
 use Modules\Package\Models\Package;
@@ -16,6 +17,9 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 final class PackageController extends Controller
 {
+    /** Individual reviews listed in the Product schema (the rating counts them all). */
+    private const MAX_SCHEMA_REVIEWS = 5;
+
     /**
      * Every visible category with its packages, in the admin's order —
      * categories without a listed package are left out.
@@ -180,6 +184,59 @@ final class PackageController extends Controller
                 'url' => url()->current(),
                 'priceValidUntil' => $package->valid_until?->toDateString(),
             ], fn ($value) => $value !== null),
+            ...$this->reviewSchema($package),
         ], fn ($value) => $value !== null);
+    }
+
+    /**
+     * aggregateRating + the most recent reviews, from approved reviews left
+     * on bookings of this package only. Empty when there are none, so the
+     * Product carries no rating at all rather than a 0 or a placeholder.
+     *
+     * @return array{aggregateRating?: array<string, mixed>, review?: array<int, array<string, mixed>>}
+     */
+    private function reviewSchema(Package $package): array
+    {
+        $reviews = Review::query()
+            ->approved()
+            ->forPackage($package->id)
+            // A star rating outside 1–5 is bad data, not a review.
+            ->whereBetween('rating', [1, 5]);
+
+        $stats = (clone $reviews)->toBase()
+            ->selectRaw('COUNT(*) AS review_count, AVG(rating) AS average_rating')
+            ->first();
+
+        $count = (int) ($stats->review_count ?? 0);
+
+        if ($count === 0) {
+            return [];
+        }
+
+        $rating = fn (int $value): array => ['@type' => 'Rating', 'ratingValue' => $value, 'bestRating' => 5, 'worstRating' => 1];
+
+        return [
+            'aggregateRating' => [
+                '@type' => 'AggregateRating',
+                'ratingValue' => round((float) $stats->average_rating, 1),
+                'reviewCount' => $count,
+                'bestRating' => 5,
+                'worstRating' => 1,
+            ],
+            'review' => $reviews
+                ->latest()
+                ->latest('id')
+                ->limit(self::MAX_SCHEMA_REVIEWS)
+                ->get(['customer_name', 'rating', 'content', 'created_at'])
+                ->map(fn (Review $review): array => array_filter([
+                    '@type' => 'Review',
+                    'author' => ['@type' => 'Person', 'name' => $review->customer_name],
+                    'datePublished' => $review->created_at?->toDateString(),
+                    'reviewRating' => $rating($review->rating),
+                    // Star-only reviews have no text; leave the body out.
+                    'reviewBody' => trim((string) $review->content) !== '' ? (string) $review->content : null,
+                ], fn ($value) => $value !== null))
+                ->all(),
+        ];
     }
 }

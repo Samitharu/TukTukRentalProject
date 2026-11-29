@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use Modules\Booking\Models\Booking;
 use Modules\CMS\Models\Faq;
+use Modules\CMS\Models\Review;
 use Modules\Fleet\Models\Vehicle;
 use Modules\Localization\Models\Locale;
 use Modules\Package\Models\Package;
@@ -107,6 +109,91 @@ it('describes a stay with its location and a package with its starting price', f
 
     expect($product['offers']['lowPrice'])->toEqual(25)
         ->and($product['offers']['highPrice'])->toEqual(30);
+});
+
+/** An approved-or-not review left on a booking of $package (null: a site-wide review with no booking). */
+function packageReview(?Package $package, int $rating, string $content, bool $approved = true, ?string $createdAt = null): Review
+{
+    return Review::query()->forceCreate([
+        'booking_id' => $package === null ? null : Booking::factory()->create(['package_id' => $package->id])->id,
+        'customer_name' => 'Guest '.$rating,
+        'rating' => $rating,
+        'content' => $content,
+        'is_approved' => $approved,
+        'created_at' => $createdAt ?? now(),
+        'updated_at' => $createdAt ?? now(),
+    ]);
+}
+
+/** @return array<string, mixed> */
+function packageProductSchema(Package $package): array
+{
+    $html = test()->get('/en/packages/'.$package->slugFor('en'))->assertOk()->getContent();
+
+    return collect(jsonLdBlocks($html))->firstWhere('@type', 'Product');
+}
+
+it('rates a package from the approved reviews on its own bookings only', function (): void {
+    $package = Package::factory()->create(['name' => ['en' => 'Island Explorer'], 'is_active' => true]);
+    $other = Package::factory()->create(['name' => ['en' => 'Surf & Stay'], 'is_active' => true]);
+
+    packageReview($package, 5, 'Loved the coastal ride!', createdAt: '2026-10-01 10:00:00');
+    packageReview($package, 4, '', createdAt: '2026-10-05 10:00:00');
+    packageReview($package, 1, 'Still waiting for approval', approved: false);
+    packageReview($other, 1, 'Different package');
+    packageReview(null, 1, 'Site-wide business review');
+
+    $product = packageProductSchema($package);
+
+    expect($product['aggregateRating'])->toBe([
+        '@type' => 'AggregateRating',
+        'ratingValue' => 4.5,
+        'reviewCount' => 2,
+        'bestRating' => 5,
+        'worstRating' => 1,
+    ])
+        // Newest first; a star-only review has no reviewBody.
+        ->and($product['review'])->toBe([
+            [
+                '@type' => 'Review',
+                'author' => ['@type' => 'Person', 'name' => 'Guest 4'],
+                'datePublished' => '2026-10-05',
+                'reviewRating' => ['@type' => 'Rating', 'ratingValue' => 4, 'bestRating' => 5, 'worstRating' => 1],
+            ],
+            [
+                '@type' => 'Review',
+                'author' => ['@type' => 'Person', 'name' => 'Guest 5'],
+                'datePublished' => '2026-10-01',
+                'reviewRating' => ['@type' => 'Rating', 'ratingValue' => 5, 'bestRating' => 5, 'worstRating' => 1],
+                'reviewBody' => 'Loved the coastal ride!',
+            ],
+        ]);
+});
+
+it('lists at most five reviews but counts them all in the rating', function (): void {
+    $package = Package::factory()->create(['name' => ['en' => 'Island Explorer'], 'is_active' => true]);
+
+    foreach (range(1, 7) as $day) {
+        packageReview($package, $day % 2 === 0 ? 4 : 5, 'Review '.$day, createdAt: '2026-10-0'.$day.' 10:00:00');
+    }
+
+    $product = packageProductSchema($package);
+
+    expect($product['aggregateRating']['reviewCount'])->toBe(7)
+        ->and($product['aggregateRating']['ratingValue'])->toEqual(4.6)
+        ->and(array_column($product['review'], 'reviewBody'))->toBe(['Review 7', 'Review 6', 'Review 5', 'Review 4', 'Review 3']);
+});
+
+it('leaves the rating out of a package with no approved reviews of its own', function (): void {
+    $package = Package::factory()->create(['name' => ['en' => 'Island Explorer'], 'is_active' => true]);
+
+    packageReview($package, 5, 'Not approved yet', approved: false);
+    packageReview(null, 5, 'Site-wide business review');
+
+    $product = packageProductSchema($package);
+
+    expect($product)->not->toHaveKey('aggregateRating')
+        ->and($product)->not->toHaveKey('review');
 });
 
 it('cannot be broken out of a JSON-LD block by text entered in the admin', function (): void {
