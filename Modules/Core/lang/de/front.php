@@ -38,6 +38,8 @@ return [
     'home_hero_caption' => 'Kleine Fahrt, großes Abenteuer',
     'home_featured_packages' => 'Beliebte Pakete',
     'home_view_all_packages' => 'Alle Pakete ansehen',
+    'home_category_see_all' => 'Alle ansehen',
+    'home_other_packages' => 'Weitere Pakete',
     'home_why_us' => 'Warum bei uns mieten',
     'home_why_transparent_title' => 'Transparente Preise',
     'home_why_transparent_body' => 'Der angezeigte Preis ist der Preis, den Sie zahlen — keine versteckten Gebühren bei Abholung.',

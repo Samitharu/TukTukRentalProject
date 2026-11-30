@@ -37,6 +37,22 @@ it('shows every featured package on the homepage, in their sort order', function
         ->assertSeeInOrder(['First Featured', 'Second Featured', 'Third Featured', 'Fourth Featured', 'Fifth Featured']);
 });
 
+it('groups featured packages under their category, categories in the admin order', function (): void {
+    $tours = ProductCategory::factory()->create(['name' => ['en' => 'Zeta Tours Group'], 'sort_order' => -2]);
+    $water = ProductCategory::factory()->create(['name' => ['en' => 'Alpha Water Group'], 'sort_order' => -1]);
+    $hidden = ProductCategory::factory()->create(['name' => ['en' => 'Hidden Group'], 'is_active' => false]);
+
+    homePackage($this, 'Surf Lesson', ['product_category_id' => $water->id, 'sort_order' => 1]);
+    homePackage($this, 'City Tour', ['product_category_id' => $tours->id, 'sort_order' => 2]);
+    homePackage($this, 'Lagoon Tour', ['product_category_id' => $tours->id, 'sort_order' => 3]);
+    homePackage($this, 'Hidden Package', ['product_category_id' => $hidden->id]);
+
+    $this->get('/en')->assertOk()
+        ->assertSeeInOrder(['Zeta Tours Group', 'City Tour', 'Lagoon Tour', 'Alpha Water Group', 'Surf Lesson'])
+        ->assertDontSee('Hidden Group')
+        ->assertDontSee('Hidden Package');
+});
+
 it('leaves out packages that are not featured, switched off or expired', function (): void {
     homePackage($this, 'Shown Package');
     homePackage($this, 'Not Featured Package', ['is_featured' => false]);

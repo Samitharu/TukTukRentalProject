@@ -23,4 +23,8 @@ return [
         // (e.g. "Ride Sri Lanka") — optional, blank by default.
         'tagline' => env('BUSINESS_TAGLINE', ''),
     ],
+
+    // Christmas Santa hat on the header logo. "auto" shows it from
+    // 20 November to 6 January each year; "on" / "off" force it.
+    'santa_hat' => env('SANTA_HAT', 'auto'),
 ];

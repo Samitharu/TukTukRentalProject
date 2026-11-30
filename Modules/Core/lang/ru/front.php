@@ -38,6 +38,8 @@ return [
     'home_hero_caption' => 'Маленькая поездка, большие приключения',
     'home_featured_packages' => 'Популярные пакеты',
     'home_view_all_packages' => 'Все пакеты',
+    'home_category_see_all' => 'Смотреть все',
+    'home_other_packages' => 'Другие пакеты',
     'home_why_us' => 'Почему выбирают нас',
     'home_why_transparent_title' => 'Прозрачные цены',
     'home_why_transparent_body' => 'Цена, которую вы видите, — это цена, которую вы платите, без скрытых комиссий при получении.',

@@ -39,6 +39,8 @@ return [
     'home_hero_caption' => 'Small Ride, Big Adventures',
     'home_featured_packages' => 'Popular packages',
     'home_view_all_packages' => 'View all packages',
+    'home_category_see_all' => 'See all',
+    'home_other_packages' => 'More packages',
     'home_why_us' => 'Why rent with us',
     'home_why_transparent_title' => 'Transparent pricing',
     'home_why_transparent_body' => 'The price you see is the price you pay — no hidden fees at pickup.',

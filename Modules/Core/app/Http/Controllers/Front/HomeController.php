@@ -12,6 +12,7 @@ use Modules\Core\Support\Seo;
 use Modules\Fleet\Models\Vehicle;
 use Modules\Fleet\Models\VehicleCategory;
 use Modules\Package\Models\Package;
+use Modules\Package\Models\ProductCategory;
 
 /**
  * Deliberate exception to Core's normal "nothing depends on Core" rule
@@ -34,10 +35,18 @@ final class HomeController extends Controller
             ->currentlyValid()
             ->inVisibleCategory()
             ->where('is_featured', true)
-            ->with(['images', 'liveOffers', 'pricingTiers', 'routeSlugs' => fn ($q) => $q->where('locale', app()->getLocale())])
+            ->with([
+                'images',
+                'liveOffers',
+                'pricingTiers',
+                'routeSlugs' => fn ($q) => $q->where('locale', app()->getLocale()),
+                'productCategory.routeSlugs' => fn ($q) => $q->where('locale', app()->getLocale()),
+            ])
             ->orderBy('sort_order')
             ->orderBy('id')
             ->get();
+
+        $packageGroups = $this->groupByCategory($featuredPackages);
 
         // The registered rental vehicles (SUVs, bikes) — tuk tuks aren't
         // registered, and cabanas and rooms have their own page.
@@ -46,7 +55,29 @@ final class HomeController extends Controller
 
         $schema = [Seo::website(), Seo::organization()];
 
-        return view('core::front.home', compact('featuredPackages', 'vehicles', 'customerReviews', 'schema'));
+        return view('core::front.home', compact('packageGroups', 'vehicles', 'customerReviews', 'schema'));
+    }
+
+    /**
+     * Featured packages under their product category, categories in the
+     * admin's order (as on the packages page); packages without a category
+     * come last. Each group keeps the packages' own sort order.
+     *
+     * @param  Collection<int, Package>  $packages
+     * @return Collection<int, array{category: ProductCategory|null, packages: Collection<int, Package>}>
+     */
+    private function groupByCategory(Collection $packages): Collection
+    {
+        return $packages
+            ->groupBy(fn (Package $package): int => $package->product_category_id ?? 0)
+            ->map(fn (Collection $group): array => [
+                'category' => $group->first()->productCategory,
+                'packages' => $group->values(),
+            ])
+            ->sortBy(fn (array $group): array => $group['category'] === null
+                ? [1, 0, 0]
+                : [0, $group['category']->sort_order, $group['category']->id])
+            ->values();
     }
 
     /**

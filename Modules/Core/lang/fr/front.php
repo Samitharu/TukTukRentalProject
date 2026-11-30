@@ -38,6 +38,8 @@ return [
     'home_hero_caption' => 'Petit trajet, grande aventure',
     'home_featured_packages' => 'Forfaits populaires',
     'home_view_all_packages' => 'Voir tous les forfaits',
+    'home_category_see_all' => 'Tout voir',
+    'home_other_packages' => 'Autres forfaits',
     'home_why_us' => 'Pourquoi louer chez nous',
     'home_why_transparent_title' => 'Tarifs transparents',
     'home_why_transparent_body' => 'Le prix affiché est le prix payé — aucuns frais cachés à la récupération.',

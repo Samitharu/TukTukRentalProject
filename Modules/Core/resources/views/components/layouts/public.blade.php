@@ -16,6 +16,11 @@
     $brandWords = preg_split('/\s+/', trim((string) config('app.name'))) ?: [];
     $brandTitle = implode(' ', array_slice($brandWords, 0, 2));
     $brandSubtitle = config('core.business.tagline') ?: implode(' ', array_slice($brandWords, 2));
+    // Festive Santa hat on the logo: 20 Nov – 6 Jan, unless forced on/off.
+    $santaHatSetting = config('core.santa_hat', 'auto');
+    $santaHatDay = (int) now()->format('nd'); // e.g. 1130 = 30 Nov, 106 = 6 Jan
+    $showSantaHat = $santaHatSetting === 'on'
+        || ($santaHatSetting === 'auto' && ($santaHatDay >= 1120 || $santaHatDay <= 106));
 @endphp
 {{-- The public design is light-only: the hero photo, dark headline and
      mint backgrounds don't survive the dark-mode tokens. --}}
@@ -51,6 +56,9 @@
         <header class="site-header">
             <div class="container site-header__bar">
                 <a href="{{ route('home') }}" class="site-header__brand">
+                    @if ($showSantaHat)
+                        @include('core::front._santa-hat', ['id' => 'logo'])
+                    @endif
                     @if ($siteSettings->logoUrl())
                         <img src="{{ $siteSettings->logoUrl() }}" alt="{{ config('app.name') }}" class="site-header__logo-img">
                     @else

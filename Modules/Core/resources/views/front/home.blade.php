@@ -61,7 +61,7 @@
         </div>
     </section>
 
-    @if ($featuredPackages->isNotEmpty())
+    @if ($packageGroups->isNotEmpty())
         <section class="section packages-section">
             <div class="container">
                 <div class="packages-section__head">
@@ -75,15 +75,31 @@
                     </a>
                 </div>
 
+                @foreach ($packageGroups as $group)
+                @php
+                    $groupCategory = $group['category'];
+                    $groupSlug = $groupCategory?->slugFor(app()->getLocale());
+                    $groupHeadingId = 'home-packages-'.($groupCategory?->id ?? 'other');
+                @endphp
+                <section class="packages-group" aria-labelledby="{{ $groupHeadingId }}">
+                    <div class="packages-group__head">
+                        <h3 id="{{ $groupHeadingId }}" class="packages-group__title">{{ $groupCategory?->name ?? __('core::front.home_other_packages') }}</h3>
+                        @if ($groupSlug !== null)
+                            <a href="{{ route('packages.category', $groupSlug) }}" class="packages-group__link">
+                                {{ __('core::front.home_category_see_all') }}
+                                <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M3 1l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                            </a>
+                        @endif
+                    </div>
                 <div class="package-feature-grid">
-                @foreach ($featuredPackages as $package)
+                @foreach ($group['packages'] as $package)
                     @php $packageImages = $package->images->take(2); @endphp
                     <article class="package-feature">
                         @if ($packageImages->isEmpty())
                             <div class="package-feature__icon" aria-hidden="true">&#127965;&#65039;</div>
                         @endif
                         <div class="package-feature__body">
-                            <h3>{{ $package->name }}</h3>
+                            <h4>{{ $package->name }}</h4>
                             <p class="text-muted">{{ \Illuminate\Support\Str::limit(strip_tags((string) $package->description), 110) }}</p>
                             @include('package::front._offer-flag', ['package' => $package])
                             <div class="package-feature__meta">
@@ -113,6 +129,8 @@
                     </article>
                 @endforeach
                 </div>
+                </section>
+                @endforeach
             </div>
         </section>
     @endif
