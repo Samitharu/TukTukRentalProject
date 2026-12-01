@@ -561,6 +561,18 @@ final class Package extends Model
         return $query->where('kind', $kind);
     }
 
+    /** Shown in the website's package lists: active and within its valid dates. */
+    public function scopeListed(Builder $query): Builder
+    {
+        return $query->active()->currentlyValid();
+    }
+
+    /** Has its own public page: active, and not in a category the admin has hidden. */
+    public function isPubliclyVisible(): bool
+    {
+        return $this->is_active && ($this->productCategory === null || $this->productCategory->is_active);
+    }
+
     /**
      * Not in a category the admin has hidden: hiding a category takes its
      * packages off the website and out of the booking flow.

@@ -63,6 +63,11 @@ final class FleetController extends Controller
 
     public function show(string $locale, string $slug): View|RedirectResponse
     {
+        // /tuk-tuks/{id}, the URLs from before slugs.
+        if (ctype_digit($slug) && Vehicle::findBySlug($locale, $slug) === null) {
+            return $this->oldUnitLinkRedirect($locale, (int) $slug);
+        }
+
         return $this->showUnit($locale, $slug, VehicleCategory::KIND_VEHICLE);
     }
 
@@ -137,6 +142,27 @@ final class FleetController extends Controller
                 $unit->features ?? [],
             ) ?: null,
         ], fn ($value) => $value !== null && $value !== '');
+    }
+
+    /**
+     * A unit's page by its old numeric ID, straight to the URL that answers
+     * it (no redirect chain): its own page when it still has one, as in
+     * showUnit(), or else where the tuk tuks list leads.
+     */
+    private function oldUnitLinkRedirect(string $locale, int $id): RedirectResponse
+    {
+        $unit = Vehicle::query()->with('category.productCategory')->find($id);
+
+        $hasPage = $unit !== null
+            && $unit->status === Vehicle::STATUS_ACTIVE
+            && ! $unit->isTransfer()
+            && ! $unit->category?->productCategory?->unlimited_units;
+
+        $slug = $hasPage ? $unit->slugFor($locale) : null;
+
+        return $slug !== null
+            ? redirect()->route($unit->isStay() ? 'stays.show' : 'fleet.show', $slug, 301)
+            : $this->index();
     }
 
     /** The packages page of a product line, the $position-th of its kind. */

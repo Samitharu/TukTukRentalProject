@@ -20,7 +20,12 @@ final class BlogController extends Controller
             ->orderByDesc('published_at')
             ->paginate(9);
 
-        return view('cms::front.blog.index', compact('posts'));
+        return view('cms::front.blog.index', [
+            'posts' => $posts,
+            // No posts (yet, or past the last page): not worth indexing,
+            // and left out of the sitemap.
+            'robots' => $posts->isEmpty() ? Seo::ROBOTS_EMPTY_PAGE : null,
+        ]);
     }
 
     public function show(string $locale, string $slug): View

@@ -18,6 +18,14 @@ final class Seo
 {
     public const int DESCRIPTION_LENGTH = 160;
 
+    /**
+     * For a listing page with nothing on it (no blog posts, a category with
+     * no packages): kept out of the index so search engines don't report it
+     * as a soft 404, while its links are still followed. Such pages are left
+     * out of sitemap.xml too.
+     */
+    public const string ROBOTS_EMPTY_PAGE = 'noindex, follow';
+
     /** Open Graph wants language_TERRITORY; codes not listed pass through. */
     private const array OG_LOCALES = [
         'en' => 'en_US',

@@ -1,4 +1,4 @@
-<x-core::layouts.public :title="__('core::front.blog_title').' · '.config('app.name')" :description="__('core::front.blog_intro')">
+<x-core::layouts.public :title="__('core::front.blog_title').' · '.config('app.name')" :description="__('core::front.blog_intro')" :robots="$robots">
     <section class="section">
         <div class="container">
             <h1>{{ __('core::front.blog_title') }}</h1>

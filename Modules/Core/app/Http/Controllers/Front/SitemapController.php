@@ -6,14 +6,17 @@ namespace Modules\Core\Http\Controllers\Front;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Route;
 use Modules\CMS\Models\BlogPost;
 use Modules\CMS\Models\Page;
 use Modules\Fleet\Models\Vehicle;
 use Modules\Localization\Models\Locale;
 use Modules\Package\Models\Package;
 use Modules\Package\Models\ProductCategory;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
  * /sitemap.xml and /robots.txt. Same deliberate cross-module reach as
@@ -26,7 +29,7 @@ use Modules\Package\Models\ProductCategory;
 final class SitemapController extends Controller
 {
     /** Listing pages, identical path in every language. */
-    private const array STATIC_ROUTES = ['home', 'packages.index', 'pricing', 'faq', 'blog.index', 'contact'];
+    private const array STATIC_ROUTES = ['home', 'packages.index', 'pricing', 'faq', 'contact'];
 
     private const int CACHE_SECONDS = 3600;
 
@@ -59,6 +62,11 @@ final class SitemapController extends Controller
      * Every page as a group of language versions: [locale => url] plus the
      * record's last-modified time when there is one.
      *
+     * Only pages that answer 200 and are indexable: each query mirrors the
+     * checks of the page's own controller, so nothing listed here 404s or
+     * redirects, and empty listing pages (noindex, see
+     * Seo::ROBOTS_EMPTY_PAGE) are left out.
+     *
      * @return array<int, array{urls: array<string, string>, lastmod: ?string}>
      */
     private function urlGroups(): array
@@ -66,7 +74,11 @@ final class SitemapController extends Controller
         $locales = Locale::activeCached()->pluck('code')->all();
         $groups = [];
 
-        foreach (self::STATIC_ROUTES as $routeName) {
+        $staticRoutes = BlogPost::query()->published()->exists()
+            ? [...self::STATIC_ROUTES, 'blog.index']
+            : self::STATIC_ROUTES;
+
+        foreach ($staticRoutes as $routeName) {
             $groups[] = [
                 'urls' => array_combine($locales, array_map(fn (string $code) => route($routeName, ['locale' => $code]), $locales)),
                 'lastmod' => null,
@@ -78,7 +90,7 @@ final class SitemapController extends Controller
             ...Vehicle::query()->active()->tracked()->with(['category', 'routeSlugs'])->get()
                 ->reject(fn (Vehicle $unit) => $unit->isTransfer())
                 ->map(fn (Vehicle $unit) => [$unit, $unit->isStay() ? 'stays.show' : 'fleet.show']),
-            ...ProductCategory::query()->active()->with('routeSlugs')->get()
+            ...ProductCategory::query()->active()->whereHas('packages', fn ($q) => $q->listed())->with('routeSlugs')->get()
                 ->map(fn (ProductCategory $category) => [$category, 'packages.category']),
             ...Package::query()->active()->currentlyValid()->inVisibleCategory()->with('routeSlugs')->get()
                 ->map(fn (Package $package) => [$package, 'packages.show']),
@@ -110,11 +122,31 @@ final class SitemapController extends Controller
         foreach ($locales as $code) {
             $slug = $model->slugFor($code);
 
-            if ($slug !== null) {
-                $urls[$code] = route($routeName, ['locale' => $code, 'slug' => $slug]);
+            if ($slug === null) {
+                continue;
+            }
+
+            $url = route($routeName, ['locale' => $code, 'slug' => $slug]);
+
+            if ($this->answeredBy($url, $routeName)) {
+                $urls[$code] = $url;
             }
         }
 
         return $urls;
+    }
+
+    /**
+     * Whether $url reaches the route it was built from. A CMS page's slug
+     * can equal a fixed path (/en/contact, /en/tuk-tuks — the latter a
+     * redirect), whose own route then answers instead of the page.
+     */
+    private function answeredBy(string $url, string $routeName): bool
+    {
+        try {
+            return Route::getRoutes()->match(Request::create($url))->getName() === $routeName;
+        } catch (HttpException) {
+            return false;
+        }
     }
 }

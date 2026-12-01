@@ -110,4 +110,20 @@ trait HasTranslatableSlug
 
         return $modelId !== null ? static::query()->find($modelId) : null;
     }
+
+    /**
+     * Whether $slug belonged to a record of this type that has since been
+     * deleted (or soft-deleted): its slug row outlives it, which is what
+     * lets an old link be redirected instead of answered with a 404.
+     */
+    public static function slugOfRemovedRecord(string $locale, string $slug): bool
+    {
+        $modelId = RouteSlug::query()
+            ->where('model_type', static::class)
+            ->where('locale', $locale)
+            ->where('slug', $slug)
+            ->value('model_id');
+
+        return $modelId !== null && static::query()->whereKey($modelId)->doesntExist();
+    }
 }

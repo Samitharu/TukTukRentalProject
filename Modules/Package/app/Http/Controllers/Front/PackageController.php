@@ -7,6 +7,7 @@ namespace Modules\Package\Http\Controllers\Front;
 use App\Http\Controllers\Controller;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
 use Modules\CMS\Models\Review;
 use Modules\Core\Support\Seo;
 use Modules\Fleet\Models\Vehicle;
@@ -38,19 +39,21 @@ final class PackageController extends Controller
         ]);
     }
 
-    public function category(string $locale, string $slug): View
+    public function category(string $locale, string $slug): View|RedirectResponse
     {
         $category = ProductCategory::findBySlug($locale, $slug);
 
         if ($category === null || ! $category->is_active) {
-            throw new NotFoundHttpException();
+            return $this->removedCategoryRedirect($locale, $slug) ?? throw new NotFoundHttpException();
         }
 
         $category->load(['routeSlugs', 'packages' => fn ($q) => $this->listedPackages($q)]);
 
         return view('package::front.category', [
             'category' => $category,
-            'tabs' => $this->visibleCategories()->whereHas('packages', fn ($q) => $q->active()->currentlyValid())->get(),
+            'tabs' => $this->visibleCategories()->whereHas('packages', fn ($q) => $q->listed())->get(),
+            // Nothing on show: not worth indexing (and left out of the sitemap).
+            'robots' => $category->packages->isEmpty() ? Seo::ROBOTS_EMPTY_PAGE : null,
             'image' => $category->imageUrl(),
             'alternates' => Seo::alternatesForModel($category, 'packages.category'),
             'schema' => [
@@ -76,11 +79,15 @@ final class PackageController extends Controller
         return view('package::front.pricing', compact('packages'));
     }
 
-    public function show(string $locale, string $slug): View
+    public function show(string $locale, string $slug): View|RedirectResponse
     {
         $package = Package::findBySlug($locale, $slug);
 
-        if ($package === null || ! $package->is_active || ($package->productCategory !== null && ! $package->productCategory->is_active)) {
+        if ($package === null) {
+            return $this->oldPackageLinkRedirect($locale, $slug) ?? throw new NotFoundHttpException();
+        }
+
+        if (! $package->isPubliclyVisible()) {
             throw new NotFoundHttpException();
         }
 
@@ -119,6 +126,58 @@ final class PackageController extends Controller
     }
 
     /**
+     * Old links to a package with no page under this slug: a numeric ID (the
+     * URLs from before slugs) goes to that package's page, or to the packages
+     * list when it has none any more; a deleted package goes to the packages
+     * list. Null for a slug that never existed, which stays a 404.
+     */
+    private function oldPackageLinkRedirect(string $locale, string $slug): ?RedirectResponse
+    {
+        if (ctype_digit($slug)) {
+            $package = Package::query()->with('productCategory')->find((int) $slug);
+            $current = $package?->isPubliclyVisible() ? $package->slugFor($locale) : null;
+
+            return $current !== null
+                ? redirect()->route('packages.show', $current, 301)
+                : redirect()->route('packages.index', status: 301);
+        }
+
+        if (in_array($slug, config('package.retired_slugs.packages', []), true) || Package::slugOfRemovedRecord($locale, $slug)) {
+            return redirect()->route('packages.index', status: 301);
+        }
+
+        return null;
+    }
+
+    /**
+     * A category taken off the website: to the closest current category —
+     * the first, in website order, of the booking style its retired slug is
+     * listed with (config package.retired_slugs) that has packages on show —
+     * or else the packages list, as is any deleted category. Null for a
+     * category only hidden for now, or a slug that never existed: a 404.
+     */
+    private function removedCategoryRedirect(string $locale, string $slug): ?RedirectResponse
+    {
+        $kind = config('package.retired_slugs.categories', [])[$slug] ?? null;
+
+        if ($kind !== null) {
+            $closest = $this->visibleCategories()
+                ->where('kind', $kind)
+                ->whereHas('packages', fn ($q) => $q->listed())
+                ->first()
+                ?->slugFor($locale);
+
+            return $closest !== null
+                ? redirect()->route('packages.category', $closest, 301)
+                : redirect()->route('packages.index', status: 301);
+        }
+
+        return ProductCategory::slugOfRemovedRecord($locale, $slug)
+            ? redirect()->route('packages.index', status: 301)
+            : null;
+    }
+
+    /**
      * @return Builder<ProductCategory>
      */
     private function visibleCategories(): Builder
@@ -135,8 +194,7 @@ final class PackageController extends Controller
      */
     private function listedPackages($query): void
     {
-        $query->active()
-            ->currentlyValid()
+        $query->listed()
             // routeSlugs: avoids one slugFor() query per package card.
             ->with(['pricingTiers', 'images', 'liveOffers', 'routeSlugs' => fn ($q) => $q->where('locale', app()->getLocale())])
             ->orderBy('sort_order');

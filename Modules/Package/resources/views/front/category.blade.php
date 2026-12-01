@@ -1,4 +1,4 @@
-<x-core::layouts.public :title="$category->name.' · '.config('app.name')" :description="$category->description ?: __('core::front.packages_intro')" :alternates="$alternates" :schema="$schema" :image="$image">
+<x-core::layouts.public :title="$category->name.' · '.config('app.name')" :description="$category->description ?: __('core::front.packages_intro')" :alternates="$alternates" :schema="$schema" :image="$image" :robots="$robots">
     <section class="section">
         <div class="container">
             @include('package::front._category-tabs', ['tabs' => $tabs, 'current' => $category])
