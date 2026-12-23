@@ -27,7 +27,12 @@ use Spatie\Translatable\HasTranslations;
 final class Page extends Model
 {
     /** @use HasFactory<\Modules\CMS\Database\Factories\PageFactory> */
-    use HasFactory, HasTranslatableSlug, HasTranslations, SanitizesRichText;
+    use HasFactory;
+    use HasTranslations;
+    use SanitizesRichText;
+    use HasTranslatableSlug {
+        slugFor as ownSlugFor;
+    }
 
     public array $translatable = ['title', 'content'];
 
@@ -70,5 +75,33 @@ final class Page extends Model
     public function scopePublished(Builder $query): Builder
     {
         return $query->where('is_published', true);
+    }
+
+    /** The language a page is shown in where it has no translation yet (English). */
+    public static function fallbackLocale(): string
+    {
+        return (string) config('app.fallback_locale', 'en');
+    }
+
+    /**
+     * Every page exists in every language: one not translated into $locale
+     * yet is shown there under its English slug, with the English text
+     * (the translatable fallback). The footer links the policy pages in
+     * every language, and the sitemap and hreflang tags list them all.
+     */
+    public function slugFor(string $locale): ?string
+    {
+        return $this->ownSlugFor($locale) ?? $this->ownSlugFor(self::fallbackLocale());
+    }
+
+    /**
+     * The language $field is actually shown in on the $locale site: $locale
+     * itself, or the fallback when it has no translation there yet.
+     */
+    public function shownLocale(string $field, string $locale): string
+    {
+        $text = $this->getTranslation($field, $locale, false);
+
+        return $text !== null && $text !== '' ? $locale : self::fallbackLocale();
     }
 }
